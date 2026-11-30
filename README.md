@@ -164,7 +164,18 @@ pytest -v
 - [ ] Direct n8n webhook exporter for automated TikTok/Reel scheduling
 - [ ] Animated word-level karaoke caption burning via FFmpeg
 
----
+### `v0.1.0` — Foundation & Local-First CLI (Released)
+- [x] Hardware & Low-VRAM diagnostics (`framex doctor`) with strict `.framex_cache/` workspace isolation
+- [x] Podcast transcription & multi-provider viral hook extraction (`framex clip`)
+- [x] 4-beat retention storyboard generator & deterministic `0–100` audit engine (`framex script`)
+- [x] Editorial exporters (`UTF-8-SIG` CSV, styled `.xlsx`, ReportLab `.pdf`)
+- [x] Self-hosted Studio OS (`docker-compose.yml` + PostgreSQL relational schema)
+
+### `v0.2.0` — Subtitle Sync & Ecosystem Connectors (In Progress)
+- [ ] Synchronized `.srt` and `.vtt` subtitle generation for extracted clips (#1)
+- [ ] Local `Depth-Anything-V2` checkpoint inference under 4 GB VRAM (#2)
+- [ ] Direct `--webhook-url` integration for n8n & Notion Studio OS pipelines (#3)
+- [ ] Batch folder processing for `framex greenscreen`
 
 ## 📄 License
 
