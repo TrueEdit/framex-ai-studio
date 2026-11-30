@@ -1,0 +1,37 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# Environment files
+.env
+*.local
+
+# Media, models and cache
+models/
+temp_audio/
+exports/
+.framex_cache/
+*.mp3
+*.wav
+*.mp4
+*.png
+*.jpg
+
+# IDE and testing
+.pytest_cache/
+.coverage
+htmlcov/
+.vscode/
+.idea/

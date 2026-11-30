@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "framex-ai-studio"
+version = "0.1.0"
+description = "Production-grade media and studio automation toolkit optimized for low-VRAM environments"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+    { name = "Belhssan Jedday", email = "belhssan@framex.local" }
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Multimedia :: Sound/Audio"
+]
+dependencies = [
+    "click>=8.1.0",
+    "rich>=13.0.0",
+    "pandas>=2.0.0",
+    "openpyxl>=3.1.0",
+    "reportlab>=4.0.0",
+    "requests>=2.31.0",
+    "python-dotenv>=1.0.0"
+]
+
+[project.optional-dependencies]
+ml = [
+    "faster-whisper>=1.0.0",
+    "torch>=2.0.0",
+    "opencv-python>=4.8.0",
+    "groq>=0.9.0",
+    "google-genai>=0.1.0"
+]
+dev = [
+    "pytest>=8.0.0"
+]
+
+[project.scripts]
+framex = "framex.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["framex*"]

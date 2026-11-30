@@ -1,0 +1,260 @@
+"""FrameX AI Studio - Rich Command-Line Interface.
+
+Commands:
+- framex doctor: Hardware diagnostics, VRAM analysis, cache verification, and provider checks.
+- framex script: 4-beat storyboard generator and retention engine auditor.
+- framex clip: Low-VRAM audio transcription and viral hook extractor.
+- framex greenscreen: Virtual studio chroma keyer and progressive bokeh engine.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Optional
+
+import click
+from rich import box
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from framex import __version__
+from framex.config import get_system_diagnostics
+from framex.engines.depth_keyer import (
+    CV2_AVAILABLE,
+    apply_chroma_key,
+    apply_progressive_bokeh,
+)
+from framex.engines.podreels import (
+    extract_viral_hooks,
+    transcribe_audio_low_vram,
+)
+from framex.engines.scriptdoctor import (
+    create_demo_storyboard,
+)
+from framex.exporters.studio_export import (
+    export_storyboard_csv,
+    export_storyboard_pdf,
+    export_storyboard_xlsx,
+)
+
+console = Console()
+
+
+def print_banner() -> None:
+    """Displays the FrameX AI Studio ASCII banner."""
+    banner_text = Text(
+        "╔═══════════════════════════════════════════════════════════════╗\n"
+        f"║   FRAMEX AI STUDIO v{__version__} - Studio Automation & Low-VRAM Engine ║\n"
+        "╚═══════════════════════════════════════════════════════════════╝",
+        style="bold cyan",
+    )
+    console.print(banner_text)
+
+
+@click.group()
+@click.version_option(version=__version__, prog_name="framex")
+def main() -> None:
+    """FrameX AI Studio: Production-grade media & studio automation toolkit."""
+    pass
+
+
+@main.command(name="doctor")
+def cmd_doctor() -> None:
+    """Perform hardware, VRAM, cache, and provider health diagnostics."""
+    print_banner()
+    diag = get_system_diagnostics()
+
+    # Hardware Table
+    hw_table = Table(title="Hardware & Low-VRAM Environment", box=box.ROUNDED)
+    hw_table.add_column("Parameter", style="cyan", no_wrap=True)
+    hw_table.add_column("Detected Value", style="bold green")
+
+    hw = diag["hardware"]
+    hw_table.add_row("Execution Device", hw["device"].upper())
+    hw_table.add_row("Device Name", str(hw["device_name"]))
+    hw_table.add_row("Total VRAM", f"{hw['vram_total_mb']} MB")
+    hw_table.add_row("Free VRAM", f"{hw['vram_free_mb']} MB")
+    hw_table.add_row("Low-VRAM Guard", "ENABLED (Optimized for <= 4GB VRAM)" if hw["low_vram_mode"] else "Standard")
+    hw_table.add_row("Compute Precision", hw["compute_type"])
+    hw_table.add_row("CPU Physical Cores", str(hw["cpu_cores"]))
+    hw_table.add_row("Optimal Whisper Profile", f"{hw['recommended_whisper_model']} (int8 quantized)")
+    console.print(hw_table)
+
+    # Cache Lockdown Table
+    cache_table = Table(title="Workspace-Locked Cache Directories", box=box.ROUNDED)
+    cache_table.add_column("Category", style="cyan")
+    cache_table.add_column("Path", style="yellow")
+    for key, path in diag["cache"].items():
+        cache_table.add_row(key.capitalize(), path)
+    console.print(cache_table)
+
+    # Provider & Dependencies Table
+    prov_table = Table(title="LLM Providers & Media Engines", box=box.ROUNDED)
+    prov_table.add_column("Component", style="cyan")
+    prov_table.add_column("Status", style="bold")
+    prov_table.add_column("Notes", style="white")
+
+    prov = diag["providers"]
+    libs = diag["libraries"]
+
+    prov_table.add_row("Ollama (Local LLM)", "ONLINE / CONFIGURED" if prov["ollama_url"] else "OFFLINE", prov["ollama_url"])
+    prov_table.add_row("Groq Cloud", "READY" if prov["groq_ready"] else "NOT SET", "Ultra-fast inference (optional)")
+    prov_table.add_row("Google Gemini", "READY" if prov["gemini_ready"] else "NOT SET", "Multimodal intelligence (optional)")
+    prov_table.add_row("faster-whisper", "INSTALLED" if libs["faster_whisper"] else "LIGHTWEIGHT FALLBACK", "Local CTranslate2 audio transcription")
+    prov_table.add_row("OpenCV (cv2)", "INSTALLED" if libs["opencv"] else "LIGHTWEIGHT FALLBACK", "Depth keying & bokeh rendering")
+    prov_table.add_row("PyTorch", "INSTALLED" if libs["torch"] else "OFFLINE", "Tensor acceleration")
+    console.print(prov_table)
+
+    console.print("\n[bold green]✓ FrameX Studio OS check complete. Environment is operational![/bold green]\n")
+
+
+@main.command(name="script")
+@click.option("--demo", is_flag=True, default=False, help="Generate deterministic reference 4-beat storyboard.")
+@click.option("--topic", default="Studio Automation for Creators", help="Topic for the storyboard.")
+@click.option("--export-csv", default=None, help="Filepath to export UTF-8-SIG CSV.")
+@click.option("--export-xlsx", default=None, help="Filepath to export styled Excel sheet.")
+@click.option("--export-pdf", default=None, help="Filepath to export formatted PDF dossier.")
+def cmd_script(
+    demo: bool,
+    topic: str,
+    export_csv: Optional[str],
+    export_xlsx: Optional[str],
+    export_pdf: Optional[str],
+) -> None:
+    """Generate and audit retention-engineered 4-beat video storyboards."""
+    print_banner()
+
+    console.print(f"[bold yellow]Generating storyboard for:[/bold yellow] [bold white]{topic}[/bold white]...")
+    storyboard = create_demo_storyboard(topic)
+
+    # Render beats table
+    table = Table(title=f"Storyboard: {storyboard.title}", box=box.ROUNDED)
+    table.add_column("#", style="dim", width=3)
+    table.add_column("Beat", style="bold cyan", width=10)
+    table.add_column("Time", justify="right", width=6)
+    table.add_column("Framing", style="magenta", width=18)
+    table.add_column("Visual Direction", style="white", width=36)
+    table.add_column("Audio / Dialogue", style="green", width=36)
+
+    for idx, b in enumerate(storyboard.beats, start=1):
+        table.add_row(
+            str(idx),
+            b.beat_type.value,
+            f"{b.duration_s}s",
+            b.shot_type,
+            b.visual_direction,
+            b.audio_dialogue,
+        )
+    console.print(table)
+
+    # Render Audit Card
+    if storyboard.audit:
+        audit = storyboard.audit
+        score_color = "green" if audit.passed else "red"
+        audit_text = Text()
+        audit_text.append(f"Overall Retention Score: {audit.overall_score} / 100\n", style=f"bold {score_color}")
+        audit_text.append(f"Verdict: {audit.verdict}\n\n", style="bold white")
+        audit_text.append(
+            f"• Hook Punchiness: {audit.hook_score}/30\n"
+            f"• Pacing Rhythm: {audit.pacing_score}/30\n"
+            f"• Shot Variety: {audit.shot_variety_score}/20\n"
+            f"• CTA Tightness: {audit.cta_score}/20\n\n",
+            style="cyan",
+        )
+        if audit.strengths:
+            audit_text.append("Strengths:\n", style="bold green")
+            for s in audit.strengths:
+                audit_text.append(f"  ✔ {s}\n", style="green")
+        if audit.recommendations:
+            audit_text.append("\nOptimization Recommendations:\n", style="bold yellow")
+            for r in audit.recommendations:
+                audit_text.append(f"  ⚠ {r}\n", style="yellow")
+
+        panel = Panel(audit_text, title="Deterministic Retention Audit", border_style=score_color, box=box.ROUNDED)
+        console.print(panel)
+
+    # Process requested exports
+    if export_csv:
+        out = export_storyboard_csv(storyboard, export_csv)
+        console.print(f"[bold green]✓ Exported CSV (UTF-8-SIG):[/bold green] {out}")
+    if export_xlsx:
+        out = export_storyboard_xlsx(storyboard, export_xlsx)
+        console.print(f"[bold green]✓ Exported Styled Excel (XLSX):[/bold green] {out}")
+    if export_pdf:
+        out = export_storyboard_pdf(storyboard, export_pdf)
+        console.print(f"[bold green]✓ Exported Formatted PDF:[/bold green] {out}")
+
+
+@main.command(name="clip")
+@click.option("--demo", is_flag=True, default=False, help="Run on reference podcast audio in offline mode.")
+@click.option("--audio", default="demo", help="Audio file path (or 'demo' for reference podcast).")
+@click.option("--provider", default="auto", type=click.Choice(["auto", "ollama", "groq", "gemini"]), help="LLM provider.")
+@click.option("--topic", default="", help="Focus topic for hook extraction.")
+@click.option("--export-json", default=None, help="Export extracted clips to JSON file.")
+def cmd_clip(demo: bool, audio: str, provider: str, topic: str, export_json: Optional[str]) -> None:
+    """Transcribe audio and extract viral podcast reels (handling Tunisian Derja & multilingual audio)."""
+    print_banner()
+
+    audio_source = "demo" if demo else audio
+    console.print(f"[bold cyan]Transcribing audio source:[/bold cyan] {audio_source}")
+    segments = transcribe_audio_low_vram(audio_source)
+    console.print(f"[bold green]✓ Transcription complete:[/bold green] {len(segments)} segments processed.")
+
+    console.print(f"[bold yellow]Extracting viral hook clips (provider: {provider})...[/bold yellow]")
+    result = extract_viral_hooks(segments, provider=provider, topic=topic, audio_source=audio)
+
+    # Render Clips
+    table = Table(title=f"Extracted Viral Reels ({result.provider_used})", box=box.ROUNDED)
+    table.add_column("Score", justify="center", style="bold green", width=7)
+    table.add_column("Archetype", style="magenta", width=22)
+    table.add_column("Timecode", style="cyan", width=18)
+    table.add_column("Viral Hook & Headline", style="white", width=34)
+    table.add_column("Derja / Dialect Nuance", style="yellow", width=26)
+
+    for c in result.clips:
+        table.add_row(
+            f"{c.retention_score}/100",
+            c.viral_archetype,
+            f"{c.start_time} - {c.end_time}",
+            f"[bold]{c.headline}[/bold]\n\"{c.hook_beat}\"",
+            c.derja_nuance,
+        )
+    console.print(table)
+
+    if export_json:
+        p = Path(export_json)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(result.to_dict(), f, indent=2, ensure_ascii=False)
+        console.print(f"[bold green]✓ Exported JSON dossier to:[/bold green] {p.resolve()}")
+
+
+@main.command(name="greenscreen")
+@click.option("--input", "input_path", default="demo", help="Input image path.")
+@click.option("--output", "output_path", default="exports/virtual_studio.png", help="Destination output path.")
+@click.option("--mode", default="bokeh", type=click.Choice(["chroma", "bokeh"]), help="Processing mode.")
+@click.option("--bg", "bg_path", default=None, help="Optional custom background replacement image.")
+def cmd_greenscreen(input_path: str, output_path: str, mode: str, bg_path: Optional[str]) -> None:
+    """Chroma-key green-screen compositing and progressive bokeh background engine."""
+    print_banner()
+
+    console.print(f"[bold cyan]Processing mode:[/bold cyan] {mode.upper()}")
+    console.print(f"[bold cyan]OpenCV acceleration:[/bold cyan] {'AVAILABLE' if CV2_AVAILABLE else 'OFFLINE (Fallback)'}")
+
+    if mode == "chroma":
+        res = apply_chroma_key(input_path, output_path, replacement_bg_path=bg_path)
+    else:
+        res = apply_progressive_bokeh(input_path, output_path)
+
+    if res.success:
+        console.print(f"[bold green]✓ Operation successful![/bold green] Output: {res.output_path}")
+        console.print(f"[dim]Diagnostics: {res.diagnostics}[/dim]")
+    else:
+        console.print(f"[bold red]✗ Processing failed:[/bold red] {res.diagnostics.get('error')}")
+
+
+if __name__ == "__main__":
+    main()
