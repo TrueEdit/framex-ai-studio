@@ -17,6 +17,7 @@ def test_cli_doctor():
     assert result.exit_code == 0
     assert "Hardware & Low-VRAM Environment" in result.output
     assert "Workspace-Locked Cache Directories" in result.output
+    assert "Depth-Anything-V2" in result.output
 
 
 def test_cli_script_demo(tmp_path):
@@ -60,6 +61,46 @@ def test_cli_greenscreen():
     ])
     assert result.exit_code == 0
     assert "Operation successful" in result.output
+    assert "Active Inference Backend" in result.output
+
+
+def test_cli_greenscreen_model_sizes(tmp_path):
+    runner = CliRunner()
+    out_vits = tmp_path / "vits.png"
+    out_vitb = tmp_path / "vitb.png"
+
+    # Test vits
+    res_vits = runner.invoke(main, [
+        "greenscreen",
+        "--demo",
+        "--model-size", "vits",
+        "--output", str(out_vits),
+    ])
+    assert res_vits.exit_code == 0
+    assert "vits" in res_vits.output.lower()
+    assert "Active Inference Backend" in res_vits.output
+
+    # Test vitb
+    res_vitb = runner.invoke(main, [
+        "greenscreen",
+        "--demo",
+        "--model-size", "vitb",
+        "--output", str(out_vitb),
+    ])
+    assert res_vitb.exit_code == 0
+    assert "vitb" in res_vitb.output.lower()
+
+
+from framex.engines.depth_keyer import compute_depth_matte
+
+
+def test_compute_depth_matte_fallback(tmp_path):
+    # Test on demo/missing weights: falls back cleanly without error
+    res = compute_depth_matte("demo", mode="bokeh", model_size="vits", output_path=str(tmp_path / "out.png"))
+    assert res["success"] is True
+    assert res["engine"] in ("simulated_fallback", "opencv_fallback")
+    assert res["mode"] == "bokeh"
+    assert res["model_size"] == "vits"
 
 
 def test_cli_clip_demo_subtitles(tmp_path):

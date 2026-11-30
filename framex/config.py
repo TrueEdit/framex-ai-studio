@@ -173,6 +173,15 @@ def get_system_diagnostics() -> Dict[str, Any]:
     except ImportError:
         pass
 
+    depth_checkpoint = None
+    try:
+        from framex.engines.depth_keyer import find_local_depth_checkpoint
+        ckpt_path = find_local_depth_checkpoint(get_subcache_dir("models"))
+        if ckpt_path:
+            depth_checkpoint = str(ckpt_path)
+    except Exception:
+        pass
+
     return {
         "version": "0.1.0",
         "python_version": sys.version.split()[0],
@@ -203,5 +212,6 @@ def get_system_diagnostics() -> Dict[str, Any]:
             "torch": has_torch,
             "faster_whisper": has_faster_whisper,
             "opencv": has_opencv,
+            "depth_anything_v2_checkpoint": depth_checkpoint,
         },
     }

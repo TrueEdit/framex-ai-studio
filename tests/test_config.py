@@ -60,9 +60,34 @@ def test_system_diagnostics_structure():
     assert Path(diag["cache"]["models"]).exists()
     assert Path(diag["cache"]["exports"]).exists()
     assert "webhook_url" in diag["providers"]
+    assert "depth_anything_v2_checkpoint" in diag["libraries"]
 
 
 import os
+from framex.engines.depth_keyer import find_local_depth_checkpoint
+
+
+def test_depth_checkpoint_discovery(tmp_path: Path):
+    # Empty dir -> None
+    assert find_local_depth_checkpoint(tmp_path, "vits") is None
+    assert find_local_depth_checkpoint(tmp_path, "vitb") is None
+
+    # Create dummy vits checkpoint
+    vits_file = tmp_path / "depth_anything_v2_vits.pth"
+    vits_file.write_text("dummy vits weights")
+
+    found_vits = find_local_depth_checkpoint(tmp_path, "vits")
+    assert found_vits is not None
+    assert found_vits.resolve() == vits_file.resolve()
+    assert find_local_depth_checkpoint(tmp_path, "vitb") is None
+
+    # Create dummy vitb checkpoint
+    vitb_file = tmp_path / "depth_anything_v2_vitb.pth"
+    vitb_file.write_text("dummy vitb weights")
+
+    found_vitb = find_local_depth_checkpoint(tmp_path, "vitb")
+    assert found_vitb is not None
+    assert found_vitb.resolve() == vitb_file.resolve()
 
 
 def test_get_webhook_url():

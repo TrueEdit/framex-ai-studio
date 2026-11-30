@@ -122,11 +122,16 @@ framex clip --demo \
 framex clip --audio podcast_ep12.mp3 --provider groq --topic "Startup Growth"
 ```
 
-### 4. Virtual Green-Screen & Bokeh Compositing
-Run background keying or studio bokeh enhancement:
+### 4. Virtual Green-Screen & Bokeh Compositing (Depth-Anything-V2)
+Run background keying or progressive depth-of-field bokeh enhancement using local Depth-Anything-V2 checkpoints or graceful OpenCV fallbacks:
 ```bash
-framex greenscreen --mode bokeh --input demo --output exports/studio_matte.png
+# Offline demo with Depth-Anything-V2 vits profile:
+framex greenscreen --mode bokeh --demo --model-size vits --output exports/studio_matte.png
+
+# Custom camera frame with custom studio backdrop:
+framex greenscreen --mode chroma --input footage/frame_001.png --bg assets/studio_bg.png --model-size vitb
 ```
+> **Low-VRAM Note**: Place `depth_anything_v2_vits.pth` or `depth_anything_v2_vitb.pth` inside `.framex_cache/models/` for local neural depth estimation. Memory is automatically cleaned up (`torch.cuda.empty_cache()`) to guarantee execution under 4 GB VRAM.
 
 ---
 
@@ -177,7 +182,7 @@ pytest -v
 
 ### `v0.2.0` — Subtitle Sync & Ecosystem Connectors (In Progress)
 - [x] Synchronized `.srt` and `.vtt` subtitle generation for extracted clips (#1)
-- [ ] Local `Depth-Anything-V2` checkpoint inference under 4 GB VRAM (#2)
+- [x] Local `Depth-Anything-V2` checkpoint inference under 4 GB VRAM (#2)
 - [x] Direct `--webhook-url` integration for n8n & Notion Studio OS pipelines (#3)
 - [ ] Batch folder processing for `framex greenscreen`
 

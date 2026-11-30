@@ -26,6 +26,8 @@ from framex.engines.depth_keyer import (
     CV2_AVAILABLE,
     apply_chroma_key,
     apply_progressive_bokeh,
+    compute_depth_matte,
+    find_local_depth_checkpoint,
 )
 from framex.engines.podreels import (
     extract_viral_hooks,
@@ -109,6 +111,13 @@ def cmd_doctor() -> None:
     prov_table.add_row("faster-whisper", "INSTALLED" if libs["faster_whisper"] else "LIGHTWEIGHT FALLBACK", "Local CTranslate2 audio transcription")
     prov_table.add_row("OpenCV (cv2)", "INSTALLED" if libs["opencv"] else "LIGHTWEIGHT FALLBACK", "Depth keying & bokeh rendering")
     prov_table.add_row("PyTorch", "INSTALLED" if libs["torch"] else "OFFLINE", "Tensor acceleration")
+
+    depth_ckpt = libs.get("depth_anything_v2_checkpoint")
+    if depth_ckpt:
+        ckpt_filename = Path(depth_ckpt).name
+        prov_table.add_row("Depth-Anything-V2", f"FOUND ({ckpt_filename})", str(depth_ckpt))
+    else:
+        prov_table.add_row("Depth-Anything-V2", "NOT FOUND (Optional)", "Place depth_anything_v2_vits.pth in .framex_cache/models/")
     console.print(prov_table)
 
     console.print("\n[bold green]✓ FrameX Studio OS check complete. Environment is operational![/bold green]\n")
@@ -346,27 +355,59 @@ def cmd_clip(
 
 
 @main.command(name="greenscreen")
+@click.option("--demo", is_flag=True, default=False, help="Run on demo frame.")
 @click.option("--input", "input_path", default="demo", help="Input image path.")
 @click.option("--output", "output_path", default="exports/virtual_studio.png", help="Destination output path.")
 @click.option("--mode", default="bokeh", type=click.Choice(["chroma", "bokeh"]), help="Processing mode.")
 @click.option("--bg", "bg_path", default=None, help="Optional custom background replacement image.")
-def cmd_greenscreen(input_path: str, output_path: str, mode: str, bg_path: Optional[str]) -> None:
+@click.option("--model-size", default="vits", type=click.Choice(["vits", "vitb"], case_sensitive=False), help="Depth-Anything-V2 checkpoint size (vits or vitb).")
+def cmd_greenscreen(
+    demo: bool,
+    input_path: str,
+    output_path: str,
+    mode: str,
+    bg_path: Optional[str],
+    model_size: str,
+) -> None:
     """Chroma-key green-screen compositing and progressive bokeh background engine."""
     print_banner()
 
     console.print(f"[bold cyan]Processing mode:[/bold cyan] {mode.upper()}")
-    console.print(f"[bold cyan]OpenCV acceleration:[/bold cyan] {'AVAILABLE' if CV2_AVAILABLE else 'OFFLINE (Fallback)'}")
+    console.print(f"[bold cyan]Model size requested:[/bold cyan] {model_size.lower()}")
 
-    if mode == "chroma":
-        res = apply_chroma_key(input_path, output_path, replacement_bg_path=bg_path)
-    else:
-        res = apply_progressive_bokeh(input_path, output_path)
+    actual_input = "demo" if demo else input_path
+    res = compute_depth_matte(
+        image_path=actual_input,
+        mode=mode,
+        model_size=model_size,
+        output_path=output_path,
+        replacement_bg_path=bg_path,
+    )
 
-    if res.success:
-        console.print(f"[bold green]✓ Operation successful![/bold green] Output: {res.output_path}")
-        console.print(f"[dim]Diagnostics: {res.diagnostics}[/dim]")
+    engine_name = res.get("engine", "simulated_fallback")
+    backend_labels = {
+        "depth_anything_v2_local": "[bold green]Depth-Anything-V2 Local (.pth)[/bold green]",
+        "opencv_fallback": "[bold yellow]OpenCV Fallback (HSV / Gaussian blur)[/bold yellow]",
+        "simulated_fallback": "[bold magenta]Simulated Pass (Lightweight fallback)[/bold magenta]",
+    }
+    backend_display = backend_labels.get(engine_name, engine_name)
+
+    panel = Panel(
+        f"[white]Active Inference Backend:[/white] {backend_display}\n"
+        f"[white]Processing Mode:[/white] [cyan]{mode.upper()}[/cyan]\n"
+        f"[white]Model Size Profile:[/white] [cyan]{model_size.lower()}[/cyan]\n"
+        f"[white]Output Destination:[/white] [green]{res.get('output_path', output_path)}[/green]\n"
+        f"[dim]Diagnostics: {res.get('diagnostics', {})}[/dim]",
+        title="Virtual Studio & Depth Keyer",
+        border_style="green" if res.get("success") else "red",
+        box=box.ROUNDED,
+    )
+    console.print(panel)
+
+    if res.get("success"):
+        console.print(f"[bold green]✓ Operation successful![/bold green] Output: {res.get('output_path', output_path)}")
     else:
-        console.print(f"[bold red]✗ Processing failed:[/bold red] {res.diagnostics.get('error')}")
+        console.print(f"[bold red]✗ Processing failed:[/bold red] {res.get('diagnostics', {}).get('error')}")
 
 
 if __name__ == "__main__":
