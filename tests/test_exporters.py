@@ -3,9 +3,11 @@
 from pathlib import Path
 from framex.engines.scriptdoctor import create_demo_storyboard
 from framex.exporters.studio_export import (
+    export_srt,
     export_storyboard_csv,
     export_storyboard_pdf,
     export_storyboard_xlsx,
+    export_vtt,
 )
 
 
@@ -65,3 +67,62 @@ def test_export_storyboard_pdf(tmp_path: Path):
     with open(out_file, "rb") as f:
         header = f.read(5)
         assert header == b"%PDF-"
+
+
+def test_export_srt(tmp_path: Path):
+    segments = [
+        {"start_s": 0.0, "end_s": 5.0, "text": "Before window"},
+        {"start_s": 10.0, "end_s": 15.5, "text": "First in-window segment"},
+        {"start_s": 16.0, "end_s": 22.0, "text": "Second in-window segment"},
+        {"start_s": 30.0, "end_s": 35.0, "text": "After window"},
+    ]
+    srt_path = tmp_path / "clip.srt"
+
+    out = export_srt(segments, clip_start=10.0, clip_end=25.0, output_path=str(srt_path))
+    assert Path(out).exists()
+    assert Path(out).stat().st_size > 0
+
+    with open(out, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Verify segments outside [10.0, 25.0] are filtered out
+    assert "Before window" not in content
+    assert "After window" not in content
+    assert "First in-window segment" in content
+    assert "Second in-window segment" in content
+
+    # Verify rebased timestamp starting at 00:00:00,000
+    assert "00:00:00,000 --> 00:00:05,500" in content
+    assert "00:00:06,000 --> 00:00:12,000" in content
+
+    # Verify cue indexing
+    lines = [line.strip() for line in content.strip().split("\n") if line.strip()]
+    assert lines[0] == "1"
+
+
+def test_export_vtt(tmp_path: Path):
+    segments = [
+        {"start_s": 5.0, "end_s": 9.0, "text": "Outside clip"},
+        {"start": 10.0, "end": 14.25, "text": "First rebased line"},
+        {"start": 14.5, "end": 20.0, "text": "Second rebased line"},
+        {"start": 25.0, "end": 30.0, "text": "Outside clip end"},
+    ]
+    vtt_path = tmp_path / "clip.vtt"
+
+    out = export_vtt(segments, clip_start=10.0, clip_end=22.0, output_path=str(vtt_path))
+    assert Path(out).exists()
+    assert Path(out).stat().st_size > 0
+
+    with open(out, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Verify WEBVTT header
+    assert content.startswith("WEBVTT")
+
+    # Verify outside segments filtered
+    assert "Outside clip" not in content
+
+    # Verify rebased dot-separated timestamps
+    assert "00:00:00.000 --> 00:00:04.250" in content
+    assert "00:00:04.500 --> 00:00:10.000" in content
+

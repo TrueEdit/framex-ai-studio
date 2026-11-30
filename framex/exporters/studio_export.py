@@ -339,3 +339,134 @@ def export_storyboard_pdf(storyboard: Storyboard, output_path: str) -> str:
 
     doc.build(elements)
     return str(out_file.resolve())
+
+
+def format_timestamp_srt(seconds: float) -> str:
+    """Formats seconds to SRT timestamp format: HH:MM:SS,mmm."""
+    seconds = max(0.0, float(seconds))
+    hrs = int(seconds // 3600)
+    rem = seconds % 3600
+    mins = int(rem // 60)
+    secs = int(rem % 60)
+    millis = int(round((rem - int(rem)) * 1000))
+    if millis >= 1000:
+        millis = 999
+    return f"{hrs:02d}:{mins:02d}:{secs:02d},{millis:03d}"
+
+
+def format_timestamp_vtt(seconds: float) -> str:
+    """Formats seconds to WebVTT timestamp format: HH:MM:SS.mmm."""
+    seconds = max(0.0, float(seconds))
+    hrs = int(seconds // 3600)
+    rem = seconds % 3600
+    mins = int(rem // 60)
+    secs = int(rem % 60)
+    millis = int(round((rem - int(rem)) * 1000))
+    if millis >= 1000:
+        millis = 999
+    return f"{hrs:02d}:{mins:02d}:{secs:02d}.{millis:03d}"
+
+
+def _extract_segment_bounds(seg: Any) -> tuple[float, float, str]:
+    """Helper to extract (start_s, end_s, text) from dict or TranscriptSegment object."""
+    if hasattr(seg, "start_s") and hasattr(seg, "end_s") and hasattr(seg, "text"):
+        return float(seg.start_s), float(seg.end_s), str(seg.text).strip()
+    if isinstance(seg, dict):
+        start = float(seg.get("start", seg.get("start_s", 0.0)))
+        end = float(seg.get("end", seg.get("end_s", 0.0)))
+        text = str(seg.get("text", "")).strip()
+        return start, end, text
+    raise TypeError(f"Unsupported segment type: {type(seg)}")
+
+
+def export_srt(
+    segments: list[dict] | list[Any],
+    clip_start: float,
+    clip_end: float,
+    output_path: str,
+) -> str:
+    """Exports synchronized SRT subtitles for a specific clip window.
+
+    Filters transcript segments overlapping [clip_start, clip_end], rebases timestamps
+    relative to clip_start (starting at 00:00:00,000), and numbers cues sequentially.
+    """
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+
+    cue_index = 1
+    blocks: list[str] = []
+
+    for seg in segments:
+        seg_start, seg_end, text = _extract_segment_bounds(seg)
+
+        # Check overlap with [clip_start, clip_end]
+        if seg_end <= clip_start or seg_start >= clip_end:
+            continue
+
+        rel_start = max(0.0, seg_start - clip_start)
+        rel_end = min(clip_end - clip_start, seg_end - clip_start)
+
+        if rel_end <= rel_start:
+            continue
+
+        ts_start = format_timestamp_srt(rel_start)
+        ts_end = format_timestamp_srt(rel_end)
+
+        blocks.append(f"{cue_index}\n{ts_start} --> {ts_end}\n{text}")
+        cue_index += 1
+
+    content = "\n\n".join(blocks)
+    if content:
+        content += "\n"
+
+    with open(out_file, mode="w", encoding="utf-8") as f:
+        f.write(content)
+
+    return str(out_file.resolve())
+
+
+def export_vtt(
+    segments: list[dict] | list[Any],
+    clip_start: float,
+    clip_end: float,
+    output_path: str,
+) -> str:
+    """Exports synchronized WebVTT subtitles for a specific clip window.
+
+    Filters transcript segments overlapping [clip_start, clip_end], rebases timestamps
+    relative to clip_start (starting at 00:00:00.000), and outputs standard WEBVTT format.
+    """
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+
+    cue_index = 1
+    blocks: list[str] = ["WEBVTT"]
+
+    for seg in segments:
+        seg_start, seg_end, text = _extract_segment_bounds(seg)
+
+        # Check overlap with [clip_start, clip_end]
+        if seg_end <= clip_start or seg_start >= clip_end:
+            continue
+
+        rel_start = max(0.0, seg_start - clip_start)
+        rel_end = min(clip_end - clip_start, seg_end - clip_start)
+
+        if rel_end <= rel_start:
+            continue
+
+        ts_start = format_timestamp_vtt(rel_start)
+        ts_end = format_timestamp_vtt(rel_end)
+
+        blocks.append(f"{cue_index}\n{ts_start} --> {ts_end}\n{text}")
+        cue_index += 1
+
+    content = "\n\n".join(blocks)
+    if not content.endswith("\n"):
+        content += "\n"
+
+    with open(out_file, mode="w", encoding="utf-8") as f:
+        f.write(content)
+
+    return str(out_file.resolve())
+

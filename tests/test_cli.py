@@ -60,3 +60,22 @@ def test_cli_greenscreen():
     ])
     assert result.exit_code == 0
     assert "Operation successful" in result.output
+
+
+def test_cli_clip_demo_subtitles(tmp_path):
+    runner = CliRunner()
+    srt_file = tmp_path / "clip.srt"
+    vtt_file = tmp_path / "clip.vtt"
+
+    result = runner.invoke(main, [
+        "clip",
+        "--demo",
+        "--export-srt", str(srt_file),
+        "--export-vtt", str(vtt_file),
+    ])
+    assert result.exit_code == 0
+    assert "Exported Subtitles (SRT)" in result.output
+    assert "Exported Subtitles (VTT)" in result.output
+    assert srt_file.exists() and srt_file.stat().st_size > 0
+    assert vtt_file.exists() and vtt_file.stat().st_size > 0
+

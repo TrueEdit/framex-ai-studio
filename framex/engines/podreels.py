@@ -20,6 +20,22 @@ from framex.config import detect_hardware, get_subcache_dir
 logger = logging.getLogger("framex.engines.podreels")
 
 
+def timecode_to_seconds(tc: str) -> float:
+    """Parses timecode formatted as HH:MM:SS or MM:SS or float into seconds."""
+    if not tc:
+        return 0.0
+    tc = str(tc).strip().replace(",", ".")
+    parts = tc.split(":")
+    try:
+        if len(parts) == 3:
+            return float(parts[0]) * 3600 + float(parts[1]) * 60 + float(parts[2])
+        elif len(parts) == 2:
+            return float(parts[0]) * 60 + float(parts[1])
+        return float(tc)
+    except (ValueError, TypeError):
+        return 0.0
+
+
 @dataclass
 class TranscriptSegment:
     """Represents a time-coded transcript slice."""
@@ -43,9 +59,28 @@ class ViralHookCandidate:
     retention_score: int
     reasoning: str
     derja_nuance: str
+    debut_sec: float = 0.0
+    fin_sec: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.debut_sec == 0.0 and self.start_time:
+            self.debut_sec = timecode_to_seconds(self.start_time)
+        if self.fin_sec == 0.0 and self.end_time:
+            self.fin_sec = timecode_to_seconds(self.end_time)
+
+    @property
+    def start_sec(self) -> float:
+        return self.debut_sec
+
+    @property
+    def end_sec(self) -> float:
+        return self.fin_sec
 
     def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        data["debut_sec"] = self.debut_sec
+        data["fin_sec"] = self.fin_sec
+        return data
 
 
 @dataclass
@@ -120,6 +155,8 @@ DEMO_CLIPS: List[ViralHookCandidate] = [
         retention_score=94,
         reasoning="Strong counter-intuitive statement breaking the budget barrier for emerging creators in the first 3 seconds.",
         derja_nuance="Tunisian Derja dialect marker 'Aghlab ennes' + '10 mleyen' immediately captures local creator attention.",
+        debut_sec=0.0,
+        fin_sec=14.0,
     ),
     ViralHookCandidate(
         headline="The 4-Second Retention Law for Short Video",
@@ -130,6 +167,8 @@ DEMO_CLIPS: List[ViralHookCandidate] = [
         retention_score=91,
         reasoning="Concrete tactical rule with immediate actionable blueprint for editing rhythm and retention.",
         derja_nuance="Practical blend of French technical terms ('retention', 'visual change', 'sound design') and Tunisian Derja cadence.",
+        debut_sec=22.0,
+        fin_sec=42.0,
     ),
 ]
 
@@ -347,16 +386,22 @@ def extract_viral_hooks(
             parsed = json.loads(cleaned)
             clip_list = parsed.get("clips", [])
             for c in clip_list:
+                st = c.get("start_time", "00:00:00")
+                et = c.get("end_time", "00:00:30")
+                debut = float(c.get("debut_sec", timecode_to_seconds(st)))
+                fin = float(c.get("fin_sec", timecode_to_seconds(et)))
                 clips.append(
                     ViralHookCandidate(
                         headline=c.get("headline", "Untitled Viral Hook"),
                         hook_beat=c.get("hook_beat", ""),
-                        start_time=c.get("start_time", "00:00:00"),
-                        end_time=c.get("end_time", "00:00:30"),
+                        start_time=st,
+                        end_time=et,
                         viral_archetype=c.get("viral_archetype", "High Retention"),
                         retention_score=int(c.get("retention_score", 85)),
                         reasoning=c.get("reasoning", "High hook interest."),
                         derja_nuance=c.get("derja_nuance", "Natural cadence."),
+                        debut_sec=debut,
+                        fin_sec=fin,
                     )
                 )
         except Exception as exc:

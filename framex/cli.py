@@ -35,9 +35,11 @@ from framex.engines.scriptdoctor import (
     create_demo_storyboard,
 )
 from framex.exporters.studio_export import (
+    export_srt,
     export_storyboard_csv,
     export_storyboard_pdf,
     export_storyboard_xlsx,
+    export_vtt,
 )
 
 console = Console()
@@ -194,7 +196,17 @@ def cmd_script(
 @click.option("--provider", default="auto", type=click.Choice(["auto", "ollama", "groq", "gemini"]), help="LLM provider.")
 @click.option("--topic", default="", help="Focus topic for hook extraction.")
 @click.option("--export-json", default=None, help="Export extracted clips to JSON file.")
-def cmd_clip(demo: bool, audio: str, provider: str, topic: str, export_json: Optional[str]) -> None:
+@click.option("--export-srt", "export_srt_path", default=None, help="Export synchronized subtitles (.srt) for the top-scoring clip.")
+@click.option("--export-vtt", "export_vtt_path", default=None, help="Export synchronized subtitles (.vtt) for the top-scoring clip.")
+def cmd_clip(
+    demo: bool,
+    audio: str,
+    provider: str,
+    topic: str,
+    export_json: Optional[str],
+    export_srt_path: Optional[str],
+    export_vtt_path: Optional[str],
+) -> None:
     """Transcribe audio and extract viral podcast reels (handling Tunisian Derja & multilingual audio)."""
     print_banner()
 
@@ -230,6 +242,24 @@ def cmd_clip(demo: bool, audio: str, provider: str, topic: str, export_json: Opt
         with open(p, "w", encoding="utf-8") as f:
             json.dump(result.to_dict(), f, indent=2, ensure_ascii=False)
         console.print(f"[bold green]✓ Exported JSON dossier to:[/bold green] {p.resolve()}")
+
+    if (export_srt_path or export_vtt_path) and result.clips:
+        top_clip = max(result.clips, key=lambda c: c.retention_score)
+        segment_dicts = [s.to_dict() if hasattr(s, "to_dict") else s for s in result.segments]
+
+        if export_srt_path:
+            srt_path = export_srt(segment_dicts, top_clip.debut_sec, top_clip.fin_sec, export_srt_path)
+            console.print(
+                f"[bold green]✓ Exported Subtitles (SRT):[/bold green] {srt_path} "
+                f"[dim](clip: {top_clip.start_time} - {top_clip.end_time}, score: {top_clip.retention_score})[/dim]"
+            )
+
+        if export_vtt_path:
+            vtt_path = export_vtt(segment_dicts, top_clip.debut_sec, top_clip.fin_sec, export_vtt_path)
+            console.print(
+                f"[bold green]✓ Exported Subtitles (VTT):[/bold green] {vtt_path} "
+                f"[dim](clip: {top_clip.start_time} - {top_clip.end_time}, score: {top_clip.retention_score})[/dim]"
+            )
 
 
 @main.command(name="greenscreen")

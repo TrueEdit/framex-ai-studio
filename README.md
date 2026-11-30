@@ -108,10 +108,13 @@ framex script --demo --topic "Shorts Automation Formula" \
 ```
 
 ### 3. Extract Viral Podcast Reels
-Extract viral hooks from an audio podcast (works offline or connects to Ollama/Groq/Gemini):
+Extract viral hooks from an audio podcast (works offline or connects to Ollama/Groq/Gemini), with synchronized subtitle generation:
 ```bash
-# Offline reference demo:
-framex clip --demo --export-json exports/clips.json
+# Offline reference demo with JSON dossier & synchronized subtitles (.srt / .vtt):
+framex clip --demo \
+  --export-json exports/clips.json \
+  --export-srt exports/clip_01.srt \
+  --export-vtt exports/clip_01.vtt
 
 # Using custom audio with Groq:
 framex clip --audio podcast_ep12.mp3 --provider groq --topic "Startup Growth"
@@ -164,7 +167,7 @@ pytest -v
 - [x] Self-hosted Studio OS (`docker-compose.yml` + PostgreSQL relational schema)
 
 ### `v0.2.0` — Subtitle Sync & Ecosystem Connectors (In Progress)
-- [ ] Synchronized `.srt` and `.vtt` subtitle generation for extracted clips (#1)
+- [x] Synchronized `.srt` and `.vtt` subtitle generation for extracted clips (#1)
 - [ ] Local `Depth-Anything-V2` checkpoint inference under 4 GB VRAM (#2)
 - [ ] Direct `--webhook-url` integration for n8n & Notion Studio OS pipelines (#3)
 - [ ] Batch folder processing for `framex greenscreen`
