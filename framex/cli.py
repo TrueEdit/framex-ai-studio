@@ -21,7 +21,7 @@ from rich.table import Table
 from rich.text import Text
 
 from framex import __version__
-from framex.config import get_system_diagnostics
+from framex.config import get_system_diagnostics, get_webhook_url
 from framex.engines.depth_keyer import (
     CV2_AVAILABLE,
     apply_chroma_key,
@@ -40,6 +40,7 @@ from framex.exporters.studio_export import (
     export_storyboard_pdf,
     export_storyboard_xlsx,
     export_vtt,
+    push_to_webhook,
 )
 
 console = Console()
@@ -119,12 +120,14 @@ def cmd_doctor() -> None:
 @click.option("--export-csv", default=None, help="Filepath to export UTF-8-SIG CSV.")
 @click.option("--export-xlsx", default=None, help="Filepath to export styled Excel sheet.")
 @click.option("--export-pdf", default=None, help="Filepath to export formatted PDF dossier.")
+@click.option("--webhook-url", "webhook_url", envvar="FRAMEX_WEBHOOK_URL", default=None, help="Webhook URL to push storyboard payload (e.g. n8n).")
 def cmd_script(
     demo: bool,
     topic: str,
     export_csv: Optional[str],
     export_xlsx: Optional[str],
     export_pdf: Optional[str],
+    webhook_url: Optional[str],
 ) -> None:
     """Generate and audit retention-engineered 4-beat video storyboards."""
     print_banner()
@@ -189,6 +192,41 @@ def cmd_script(
         out = export_storyboard_pdf(storyboard, export_pdf)
         console.print(f"[bold green]✓ Exported Formatted PDF:[/bold green] {out}")
 
+    # Webhook delivery
+    target_webhook = webhook_url or get_webhook_url()
+    if target_webhook:
+        scenes = [b.to_dict() for b in storyboard.beats]
+        payload = {
+            "topic": topic,
+            "retention_score": storyboard.audit.overall_score if storyboard.audit else 0,
+            "verdict": storyboard.audit.verdict if storyboard.audit else "N/A",
+            "scene_count": len(storyboard.beats),
+            "scenes": scenes,
+        }
+        success, msg = push_to_webhook(target_webhook, "storyboard_generated", payload)
+        if success:
+            panel = Panel(
+                f"[bold green]✓ Storyboard Pushed to Webhook Successfully![/bold green]\n"
+                f"[white]Endpoint:[/white] [cyan]{target_webhook}[/cyan]\n"
+                f"[white]Status:[/white] [green]{msg}[/green]\n"
+                f"[dim]Event: storyboard_generated ({len(scenes)} scenes)[/dim]",
+                title="n8n / Notion Studio Pipeline",
+                border_style="green",
+                box=box.ROUNDED,
+            )
+            console.print(panel)
+        else:
+            panel = Panel(
+                f"[bold yellow]⚠ Webhook Delivery Unreachable / Failed[/bold yellow]\n"
+                f"[white]Endpoint:[/white] [cyan]{target_webhook}[/cyan]\n"
+                f"[white]Status:[/white] [yellow]{msg}[/yellow]\n"
+                f"[dim]Check that your n8n container is running (docker compose up -d)[/dim]",
+                title="n8n / Notion Pipeline Notice",
+                border_style="yellow",
+                box=box.ROUNDED,
+            )
+            console.print(panel)
+
 
 @main.command(name="clip")
 @click.option("--demo", is_flag=True, default=False, help="Run on reference podcast audio in offline mode.")
@@ -198,6 +236,7 @@ def cmd_script(
 @click.option("--export-json", default=None, help="Export extracted clips to JSON file.")
 @click.option("--export-srt", "export_srt_path", default=None, help="Export synchronized subtitles (.srt) for the top-scoring clip.")
 @click.option("--export-vtt", "export_vtt_path", default=None, help="Export synchronized subtitles (.vtt) for the top-scoring clip.")
+@click.option("--webhook-url", "webhook_url", envvar="FRAMEX_WEBHOOK_URL", default=None, help="Webhook URL to push clips payload (e.g. n8n).")
 def cmd_clip(
     demo: bool,
     audio: str,
@@ -206,6 +245,7 @@ def cmd_clip(
     export_json: Optional[str],
     export_srt_path: Optional[str],
     export_vtt_path: Optional[str],
+    webhook_url: Optional[str],
 ) -> None:
     """Transcribe audio and extract viral podcast reels (handling Tunisian Derja & multilingual audio)."""
     print_banner()
@@ -260,6 +300,49 @@ def cmd_clip(
                 f"[bold green]✓ Exported Subtitles (VTT):[/bold green] {vtt_path} "
                 f"[dim](clip: {top_clip.start_time} - {top_clip.end_time}, score: {top_clip.retention_score})[/dim]"
             )
+
+    # Webhook delivery
+    target_webhook = webhook_url or get_webhook_url()
+    if target_webhook:
+        clips_payload = []
+        for c in result.clips:
+            clip_dict = c.to_dict()
+            clip_dict["debut_sec"] = c.debut_sec
+            clip_dict["fin_sec"] = c.fin_sec
+            clip_dict["titre"] = c.headline
+            clip_dict["archetype"] = c.viral_archetype
+            clip_dict["score"] = c.retention_score
+            clips_payload.append(clip_dict)
+
+        payload = {
+            "audio_source": audio_source,
+            "provider": result.provider_used,
+            "clip_count": len(result.clips),
+            "clips": clips_payload,
+        }
+        success, msg = push_to_webhook(target_webhook, "clips_extracted", payload)
+        if success:
+            panel = Panel(
+                f"[bold green]✓ Clips Pushed to Webhook Successfully![/bold green]\n"
+                f"[white]Endpoint:[/white] [cyan]{target_webhook}[/cyan]\n"
+                f"[white]Status:[/white] [green]{msg}[/green]\n"
+                f"[dim]Event: clips_extracted ({len(clips_payload)} clips)[/dim]",
+                title="n8n / Notion Studio Pipeline",
+                border_style="green",
+                box=box.ROUNDED,
+            )
+            console.print(panel)
+        else:
+            panel = Panel(
+                f"[bold yellow]⚠ Webhook Delivery Unreachable / Failed[/bold yellow]\n"
+                f"[white]Endpoint:[/white] [cyan]{target_webhook}[/cyan]\n"
+                f"[white]Status:[/white] [yellow]{msg}[/yellow]\n"
+                f"[dim]Check that your n8n container is running (docker compose up -d)[/dim]",
+                title="n8n / Notion Pipeline Notice",
+                border_style="yellow",
+                box=box.ROUNDED,
+            )
+            console.print(panel)
 
 
 @main.command(name="greenscreen")

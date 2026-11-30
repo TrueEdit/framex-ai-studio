@@ -79,3 +79,52 @@ def test_cli_clip_demo_subtitles(tmp_path):
     assert srt_file.exists() and srt_file.stat().st_size > 0
     assert vtt_file.exists() and vtt_file.stat().st_size > 0
 
+
+from unittest.mock import MagicMock, patch
+
+
+def test_cli_script_demo_webhook():
+    runner = CliRunner()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("requests.post", return_value=mock_resp):
+        result = runner.invoke(main, [
+            "script",
+            "--demo",
+            "--topic", "Automation Pipeline",
+            "--webhook-url", "http://localhost:5678/webhook/test",
+        ])
+        assert result.exit_code == 0
+        assert "Storyboard Pushed to Webhook Successfully" in result.output
+        assert "storyboard_generated" in result.output
+
+
+def test_cli_clip_demo_webhook():
+    runner = CliRunner()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("requests.post", return_value=mock_resp):
+        result = runner.invoke(main, [
+            "clip",
+            "--demo",
+            "--webhook-url", "http://localhost:5678/webhook/test",
+        ])
+        assert result.exit_code == 0
+        assert "Clips Pushed to Webhook Successfully" in result.output
+        assert "clips_extracted" in result.output
+
+
+def test_cli_webhook_unreachable_warning():
+    runner = CliRunner()
+    with patch("requests.post", side_effect=Exception("Connection refused")):
+        result = runner.invoke(main, [
+            "script",
+            "--demo",
+            "--webhook-url", "http://127.0.0.1:9999/unreachable",
+        ])
+        assert result.exit_code == 0
+        assert "Webhook Delivery Unreachable / Failed" in result.output
+
+

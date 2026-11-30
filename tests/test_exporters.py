@@ -8,6 +8,7 @@ from framex.exporters.studio_export import (
     export_storyboard_pdf,
     export_storyboard_xlsx,
     export_vtt,
+    push_to_webhook,
 )
 
 
@@ -125,4 +126,76 @@ def test_export_vtt(tmp_path: Path):
     # Verify rebased dot-separated timestamps
     assert "00:00:00.000 --> 00:00:04.250" in content
     assert "00:00:04.500 --> 00:00:10.000" in content
+
+
+from unittest.mock import MagicMock, patch
+import requests
+
+
+def test_push_to_webhook_success():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+
+    with patch("requests.post", return_value=mock_resp) as mock_post:
+        success, msg = push_to_webhook(
+            "http://localhost:5678/webhook/test",
+            "storyboard_generated",
+            {"topic": "Testing", "scenes": [{"title": "Scene 1"}]},
+        )
+        assert success is True
+        assert "HTTP 200" in msg
+
+        # Inspect envelope
+        mock_post.assert_called_once()
+        call_kwargs = mock_post.call_args.kwargs
+        json_body = call_kwargs["json"]
+        assert json_body["source"] == "framex-ai-studio"
+        assert json_body["event_type"] == "storyboard_generated"
+        assert "timestamp_utc" in json_body
+        assert json_body["data"]["topic"] == "Testing"
+
+
+def test_push_to_webhook_http_500():
+    mock_resp = MagicMock()
+    mock_resp.status_code = 500
+    mock_resp.text = "Internal Server Error in n8n execution"
+
+    with patch("requests.post", return_value=mock_resp):
+        success, msg = push_to_webhook(
+            "http://localhost:5678/webhook/test",
+            "clips_extracted",
+            {"clip_count": 2},
+        )
+        assert success is False
+        assert "HTTP 500" in msg
+
+
+def test_push_to_webhook_timeout():
+    with patch("requests.post", side_effect=requests.exceptions.Timeout("Connection timed out")):
+        success, msg = push_to_webhook(
+            "http://localhost:5678/webhook/test",
+            "storyboard_generated",
+            {"topic": "Timeout test"},
+            timeout=2.0,
+        )
+        assert success is False
+        assert "timed out" in msg.lower()
+
+
+def test_push_to_webhook_connection_error():
+    with patch("requests.post", side_effect=requests.exceptions.ConnectionError("Connection refused")):
+        success, msg = push_to_webhook(
+            "http://localhost:5678/webhook/unreachable",
+            "clips_extracted",
+            {},
+        )
+        assert success is False
+        assert "connection failed" in msg.lower()
+
+
+def test_push_to_webhook_empty_url():
+    success, msg = push_to_webhook("", "test", {})
+    assert success is False
+    assert "No webhook URL provided" in msg
+
 

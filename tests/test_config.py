@@ -7,6 +7,7 @@ from framex.config import (
     get_cache_dir,
     get_subcache_dir,
     get_system_diagnostics,
+    get_webhook_url,
     get_workspace_root,
 )
 
@@ -58,3 +59,24 @@ def test_system_diagnostics_structure():
     assert Path(diag["cache"]["root"]).exists()
     assert Path(diag["cache"]["models"]).exists()
     assert Path(diag["cache"]["exports"]).exists()
+    assert "webhook_url" in diag["providers"]
+
+
+import os
+
+
+def test_get_webhook_url():
+    # Test fallback / default
+    assert get_webhook_url() is None or isinstance(get_webhook_url(), str)
+
+    # Test explicit env var
+    old_val = os.environ.get("FRAMEX_WEBHOOK_URL")
+    try:
+        os.environ["FRAMEX_WEBHOOK_URL"] = "http://127.0.0.1:5678/webhook/custom"
+        assert get_webhook_url() == "http://127.0.0.1:5678/webhook/custom"
+    finally:
+        if old_val is not None:
+            os.environ["FRAMEX_WEBHOOK_URL"] = old_val
+        else:
+            os.environ.pop("FRAMEX_WEBHOOK_URL", None)
+

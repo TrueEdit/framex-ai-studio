@@ -6,6 +6,7 @@ from framex.exporters.studio_export import (
     export_storyboard_pdf,
     export_storyboard_xlsx,
     export_vtt,
+    push_to_webhook,
 )
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "export_storyboard_pdf",
     "export_srt",
     "export_vtt",
+    "push_to_webhook",
 ]

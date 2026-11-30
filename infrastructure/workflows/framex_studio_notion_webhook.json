@@ -1,0 +1,291 @@
+{
+  "name": "FrameX Studio to Notion Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "framex-studio-ingest",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        340
+      ],
+      "id": "node-webhook-trigger",
+      "name": "FrameX Webhook Trigger",
+      "webhookId": "framex-studio-ingest"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "storyboard_generated",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.event_type }}",
+                    "rightValue": "clips_extracted",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        460,
+        340
+      ],
+      "id": "node-switch-routing",
+      "name": "Route Event Type"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.data.scenes",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        240
+      ],
+      "id": "node-split-scenes",
+      "name": "Split Storyboard Scenes"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "databaseId": "={{ $env.NOTION_STORYBOARDS_DATABASE_ID || 'YOUR_NOTION_STORYBOARDS_DB_ID' }}",
+        "title": "={{ $json.title || 'Scene - ' + $json.beat_type }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Beat Type|select",
+              "selectValue": "={{ $json.beat_type }}"
+            },
+            {
+              "key": "Duration (s)|number",
+              "numberValue": "={{ $json.duration_s }}"
+            },
+            {
+              "key": "Shot Type|select",
+              "selectValue": "={{ $json.shot_type }}"
+            },
+            {
+              "key": "Visual Direction|rich_text",
+              "textContent": "={{ $json.visual_direction }}"
+            },
+            {
+              "key": "Audio Dialogue|rich_text",
+              "textContent": "={{ $json.audio_dialogue }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        240
+      ],
+      "id": "node-notion-storyboard",
+      "name": "Notion Create Storyboard Scene"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "body.data.clips",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        440
+      ],
+      "id": "node-split-clips",
+      "name": "Split Extracted Clips"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "operation": "create",
+        "databaseId": "={{ $env.NOTION_CLIPS_DATABASE_ID || 'YOUR_NOTION_CLIPS_DB_ID' }}",
+        "title": "={{ $json.titre || $json.headline }}",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "Archetype|select",
+              "selectValue": "={{ $json.archetype || $json.viral_archetype }}"
+            },
+            {
+              "key": "Retention Score|number",
+              "numberValue": "={{ $json.score || $json.retention_score }}"
+            },
+            {
+              "key": "Start Second|number",
+              "numberValue": "={{ $json.debut_sec }}"
+            },
+            {
+              "key": "End Second|number",
+              "numberValue": "={{ $json.fin_sec }}"
+            },
+            {
+              "key": "Hook Beat|rich_text",
+              "textContent": "={{ $json.hook_beat }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        440
+      ],
+      "id": "node-notion-clip",
+      "name": "Notion Create Clip Page"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\n  \"status\": \"ingested\",\n  \"source\": \"framex-ai-studio\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        340
+      ],
+      "id": "node-respond-webhook",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "FrameX Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Route Event Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Event Type": {
+      "main": [
+        [
+          {
+            "node": "Split Storyboard Scenes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Extracted Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Storyboard Scenes": {
+      "main": [
+        [
+          {
+            "node": "Notion Create Storyboard Scene",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Extracted Clips": {
+      "main": [
+        [
+          {
+            "node": "Notion Create Clip Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Create Storyboard Scene": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notion Create Clip Page": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "FrameX"
+    },
+    {
+      "name": "Studio OS"
+    }
+  ]
+}

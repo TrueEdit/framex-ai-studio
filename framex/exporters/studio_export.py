@@ -9,10 +9,12 @@ Production-grade exporters for storyboards, shot-lists, and retention audit repo
 from __future__ import annotations
 
 import csv
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import requests
 
+from framex import __version__
 from framex.engines.scriptdoctor import BeatType, Storyboard
 
 
@@ -469,4 +471,59 @@ def export_vtt(
         f.write(content)
 
     return str(out_file.resolve())
+
+
+def push_to_webhook(
+    webhook_url: str,
+    event_type: str,
+    payload: dict[str, Any],
+    timeout: float = 10.0,
+) -> tuple[bool, str]:
+    """Pushes a standardized event envelope to an external HTTP webhook (e.g. n8n / Notion).
+
+    Standard envelope format:
+    {
+      "source": "framex-ai-studio",
+      "version": "0.1.0",
+      "event_type": "<storyboard_generated | clips_extracted>",
+      "timestamp_utc": "<ISO-8601 UTC timestamp>",
+      "data": { ... }
+    }
+
+    Returns (success: bool, status_message: str). Gracefully handles connection errors,
+    timeouts, and non-2xx statuses without raising exceptions.
+    """
+    if not webhook_url or not webhook_url.strip():
+        return False, "Webhook delivery skipped: No webhook URL provided."
+
+    envelope = {
+        "source": "framex-ai-studio",
+        "version": __version__,
+        "event_type": event_type,
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "data": payload,
+    }
+
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": f"FrameX-AI-Studio/{__version__}",
+    }
+
+    try:
+        response = requests.post(
+            webhook_url.strip(),
+            json=envelope,
+            headers=headers,
+            timeout=timeout,
+        )
+        if 200 <= response.status_code < 300:
+            return True, f"Webhook delivered (HTTP {response.status_code})"
+        return False, f"Webhook failed with HTTP {response.status_code}: {response.text[:200]}"
+    except requests.exceptions.Timeout:
+        return False, f"Webhook delivery timed out after {timeout:.1f}s connecting to {webhook_url}"
+    except requests.exceptions.ConnectionError as exc:
+        return False, f"Webhook connection failed to {webhook_url}: {exc}"
+    except Exception as exc:
+        return False, f"Webhook delivery error: {exc}"
+
 

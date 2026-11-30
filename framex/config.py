@@ -135,6 +135,12 @@ def detect_hardware() -> HardwareProfile:
     )
 
 
+def get_webhook_url() -> Optional[str]:
+    """Returns the configured webhook endpoint URL, if any."""
+    url = os.getenv("FRAMEX_WEBHOOK_URL", "").strip()
+    return url or None
+
+
 def get_system_diagnostics() -> Dict[str, Any]:
     """Compiles a complete diagnostic dictionary of the local studio environment."""
     hw = detect_hardware()
@@ -143,6 +149,7 @@ def get_system_diagnostics() -> Dict[str, Any]:
     ollama_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
     groq_configured = bool(os.getenv("GROQ_API_KEY"))
     gemini_configured = bool(os.getenv("GEMINI_API_KEY"))
+    webhook_url = get_webhook_url()
 
     # Test optional dependency flags
     has_faster_whisper = False
@@ -190,6 +197,7 @@ def get_system_diagnostics() -> Dict[str, Any]:
             "ollama_url": ollama_url,
             "groq_ready": groq_configured,
             "gemini_ready": gemini_configured,
+            "webhook_url": webhook_url,
         },
         "libraries": {
             "torch": has_torch,

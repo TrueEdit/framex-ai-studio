@@ -99,22 +99,24 @@ framex doctor
 ```
 
 ### 2. Generate and Audit a Video Storyboard
-Generate a 4-beat retention storyboard and export formatted dossiers in one command:
+Generate a 4-beat retention storyboard and export formatted dossiers in one command, optionally pushing directly to an n8n webhook:
 ```bash
 framex script --demo --topic "Shorts Automation Formula" \
   --export-csv exports/storyboard.csv \
   --export-xlsx exports/storyboard.xlsx \
-  --export-pdf exports/storyboard.pdf
+  --export-pdf exports/storyboard.pdf \
+  --webhook-url http://localhost:5678/webhook/framex-studio-ingest
 ```
 
 ### 3. Extract Viral Podcast Reels
-Extract viral hooks from an audio podcast (works offline or connects to Ollama/Groq/Gemini), with synchronized subtitle generation:
+Extract viral hooks from an audio podcast (works offline or connects to Ollama/Groq/Gemini), with synchronized subtitle generation and n8n webhook dispatch:
 ```bash
-# Offline reference demo with JSON dossier & synchronized subtitles (.srt / .vtt):
+# Offline reference demo with JSON dossier, subtitles, and webhook dispatch:
 framex clip --demo \
   --export-json exports/clips.json \
   --export-srt exports/clip_01.srt \
-  --export-vtt exports/clip_01.vtt
+  --export-vtt exports/clip_01.vtt \
+  --webhook-url http://localhost:5678/webhook/framex-studio-ingest
 
 # Using custom audio with Groq:
 framex clip --audio podcast_ep12.mp3 --provider groq --topic "Startup Growth"
@@ -145,6 +147,13 @@ docker compose up -d
 | **PostgreSQL** | `localhost:5432` | `framex_admin` / `framex_secret_pass` | Relational CRM & project deliverables |
 | **Redis** | `localhost:6379` | None | Background task queue broker |
 
+### Automated n8n to Notion Pipeline Template
+FrameX provides a pre-configured, importable n8n workflow at [`infrastructure/workflows/framex_studio_notion_webhook.json`](infrastructure/workflows/framex_studio_notion_webhook.json):
+- **Webhook Endpoint**: Listens on `POST /webhook/framex-studio-ingest` for standardized envelopes.
+- **Event Router**: Dispatches `storyboard_generated` and `clips_extracted` payloads through dedicated branches.
+- **Item Splitter & Notion Sync**: Splits scenes and viral clips into individual records and creates pages in Notion with title, timecodes, retention scores, and dialect notes.
+- **Environment Automation**: Set `FRAMEX_WEBHOOK_URL` in `.env` to automatically dispatch every CLI run without passing `--webhook-url`.
+
 ---
 
 ## 🧪 Running Unit Tests
@@ -169,7 +178,7 @@ pytest -v
 ### `v0.2.0` — Subtitle Sync & Ecosystem Connectors (In Progress)
 - [x] Synchronized `.srt` and `.vtt` subtitle generation for extracted clips (#1)
 - [ ] Local `Depth-Anything-V2` checkpoint inference under 4 GB VRAM (#2)
-- [ ] Direct `--webhook-url` integration for n8n & Notion Studio OS pipelines (#3)
+- [x] Direct `--webhook-url` integration for n8n & Notion Studio OS pipelines (#3)
 - [ ] Batch folder processing for `framex greenscreen`
 
 ## 📄 License
