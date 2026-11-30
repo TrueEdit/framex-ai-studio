@@ -156,14 +156,6 @@ pytest -v
 
 ## 🗺️ Roadmap
 
-- [x] Multi-LLM viral clip extraction (Ollama, Groq, Gemini)
-- [x] Deterministic 4-beat retention audit score engine
-- [x] UTF-8-SIG CSV, styled XLSX, and print-ready PDF exporters
-- [x] Docker Studio OS stack (n8n, PostgreSQL, Redis, MinIO)
-- [ ] Auto-framing 16:9 to 9:16 vertical crop with face tracking
-- [ ] Direct n8n webhook exporter for automated TikTok/Reel scheduling
-- [ ] Animated word-level karaoke caption burning via FFmpeg
-
 ### `v0.1.0` — Foundation & Local-First CLI (Released)
 - [x] Hardware & Low-VRAM diagnostics (`framex doctor`) with strict `.framex_cache/` workspace isolation
 - [x] Podcast transcription & multi-provider viral hook extraction (`framex clip`)
