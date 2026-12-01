@@ -17,6 +17,7 @@ import click
 from rich import box
 from rich.console import Console
 from rich.panel import Panel
+from rich.progress import BarColumn, Progress, TextColumn
 from rich.table import Table
 from rich.text import Text
 
@@ -46,6 +47,17 @@ from framex.exporters.studio_export import (
 )
 
 console = Console()
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def collect_batch_images(input_dir: Path) -> list[Path]:
+    """Return supported image files in ``input_dir``, sorted by name."""
+    return sorted(
+        path
+        for path in input_dir.iterdir()
+        if path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
+    )
 
 
 def print_banner() -> None:
@@ -356,15 +368,19 @@ def cmd_clip(
 
 @main.command(name="greenscreen")
 @click.option("--demo", is_flag=True, default=False, help="Run on demo frame.")
-@click.option("--input", "input_path", default="demo", help="Input image path.")
-@click.option("--output", "output_path", default="exports/virtual_studio.png", help="Destination output path.")
+@click.option("--input", "input_path", default=None, help="Input image path (default: demo).")
+@click.option("--output", "output_path", default=None, help="Destination output path.")
+@click.option("--input-dir", "input_dir", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None, help="Process every supported image in this folder.")
+@click.option("--output-dir", "output_dir", type=click.Path(file_okay=False, path_type=Path), default=None, help="Write batch outputs here, keeping each input filename.")
 @click.option("--mode", default="bokeh", type=click.Choice(["chroma", "bokeh"]), help="Processing mode.")
 @click.option("--bg", "bg_path", default=None, help="Optional custom background replacement image.")
 @click.option("--model-size", default="vits", type=click.Choice(["vits", "vitb"], case_sensitive=False), help="Depth-Anything-V2 checkpoint size (vits or vitb).")
 def cmd_greenscreen(
     demo: bool,
-    input_path: str,
-    output_path: str,
+    input_path: Optional[str],
+    output_path: Optional[str],
+    input_dir: Optional[Path],
+    output_dir: Optional[Path],
     mode: str,
     bg_path: Optional[str],
     model_size: str,
@@ -372,15 +388,61 @@ def cmd_greenscreen(
     """Chroma-key green-screen compositing and progressive bokeh background engine."""
     print_banner()
 
+    if input_dir is not None:
+        if demo or input_path is not None or output_path is not None or output_dir is None:
+            raise click.UsageError("--input-dir and --output-dir replace --demo, --input and --output")
+        if input_dir.resolve() == output_dir.resolve():
+            raise click.UsageError("--output-dir must differ from --input-dir")
+        files = collect_batch_images(input_dir)
+        if not files:
+            raise click.ClickException(f"No supported images found in {input_dir}")
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        console.print(f"[bold cyan]Batch mode:[/bold cyan] {len(files)} images from {input_dir}")
+        failures: list[tuple[Path, str]] = []
+        with Progress(
+            TextColumn("[cyan]{task.description}"),
+            BarColumn(),
+            TextColumn("{task.completed}/{task.total}"),
+            console=console,
+        ) as progress:
+            task = progress.add_task("Processing", total=len(files))
+            for source in files:
+                result = compute_depth_matte(
+                    image_path=str(source),
+                    mode=mode,
+                    model_size=model_size,
+                    output_path=str(output_dir / source.name),
+                    replacement_bg_path=bg_path,
+                )
+                if not result.get("success"):
+                    failures.append((source, str(result.get("diagnostics", {}).get("error", "unknown error"))))
+                progress.advance(task)
+
+        succeeded = len(files) - len(failures)
+        console.print(
+            f"[bold green]Batch complete:[/bold green] {succeeded}/{len(files)} succeeded, "
+            f"{len(failures)} failed"
+        )
+        for source, error in failures:
+            console.print(f"[red]✗ {source.name}:[/red] {error}")
+        if failures:
+            raise click.exceptions.Exit(1)
+        return
+
+    if output_dir is not None:
+        raise click.UsageError("--output-dir requires --input-dir")
+
+    actual_input = "demo" if demo or input_path is None else input_path
+    actual_output = output_path or "exports/virtual_studio.png"
+
     console.print(f"[bold cyan]Processing mode:[/bold cyan] {mode.upper()}")
     console.print(f"[bold cyan]Model size requested:[/bold cyan] {model_size.lower()}")
-
-    actual_input = "demo" if demo else input_path
     res = compute_depth_matte(
         image_path=actual_input,
         mode=mode,
         model_size=model_size,
-        output_path=output_path,
+        output_path=actual_output,
         replacement_bg_path=bg_path,
     )
 
@@ -396,7 +458,7 @@ def cmd_greenscreen(
         f"[white]Active Inference Backend:[/white] {backend_display}\n"
         f"[white]Processing Mode:[/white] [cyan]{mode.upper()}[/cyan]\n"
         f"[white]Model Size Profile:[/white] [cyan]{model_size.lower()}[/cyan]\n"
-        f"[white]Output Destination:[/white] [green]{res.get('output_path', output_path)}[/green]\n"
+        f"[white]Output Destination:[/white] [green]{res.get('output_path', actual_output)}[/green]\n"
         f"[dim]Diagnostics: {res.get('diagnostics', {})}[/dim]",
         title="Virtual Studio & Depth Keyer",
         border_style="green" if res.get("success") else "red",
@@ -405,7 +467,7 @@ def cmd_greenscreen(
     console.print(panel)
 
     if res.get("success"):
-        console.print(f"[bold green]✓ Operation successful![/bold green] Output: {res.get('output_path', output_path)}")
+        console.print(f"[bold green]✓ Operation successful![/bold green] Output: {res.get('output_path', actual_output)}")
     else:
         console.print(f"[bold red]✗ Processing failed:[/bold red] {res.get('diagnostics', {}).get('error')}")
 
