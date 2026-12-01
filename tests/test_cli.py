@@ -64,6 +64,45 @@ def test_cli_greenscreen():
     assert "Active Inference Backend" in result.output
 
 
+def test_cli_greenscreen_batch_folder(tmp_path):
+    runner = CliRunner()
+    input_dir = tmp_path / "frames"
+    output_dir = tmp_path / "out"
+    input_dir.mkdir()
+    for name in ("a.png", "b.JPG", "c.webp"):
+        (input_dir / name).write_bytes(b"not-a-real-image")
+    (input_dir / "notes.txt").write_text("ignored")
+
+    result = runner.invoke(main, [
+        "greenscreen",
+        "--input-dir", str(input_dir),
+        "--output-dir", str(output_dir),
+        "--mode", "bokeh",
+    ])
+
+    assert result.exit_code == 0, result.output
+    assert "Batch mode: 3 images" in result.output
+    assert "Batch complete: 3/3 succeeded, 0 failed" in result.output
+    assert "notes.txt" not in result.output
+
+
+def test_cli_greenscreen_batch_rejects_single_file_flags(tmp_path):
+    runner = CliRunner()
+    input_dir = tmp_path / "frames"
+    input_dir.mkdir()
+    (input_dir / "a.png").write_bytes(b"not-a-real-image")
+
+    result = runner.invoke(main, [
+        "greenscreen",
+        "--input-dir", str(input_dir),
+        "--output-dir", str(tmp_path / "out"),
+        "--input", "demo",
+    ])
+
+    assert result.exit_code == 2
+    assert "replace --demo, --input and --output" in result.output
+
+
 def test_cli_greenscreen_model_sizes(tmp_path):
     runner = CliRunner()
     out_vits = tmp_path / "vits.png"
